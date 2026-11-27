@@ -9,8 +9,8 @@ a push.
 
 - Use the existing local tools; Windows uses PowerShell. Docker provides the
   GTK/Qt renderer test environments.
-- Use uv 0.13.5 and the committed `uv.lock`. `.python-version` selects Python
-  3.14.9, matching CI and Docker. `pyproject.toml` contains runtime
+- Use uv 0.13.10 and the committed `uv.lock`. `.python-version` selects Python
+  3.15.2, matching CI and Docker. `pyproject.toml` contains runtime
   dependencies, the `dev` dependency group, and tool settings. Do not create a
   parallel requirements or constraints file.
 - Run `uv sync --locked`, then `uv run --locked python -m pytest`, Ruff check and

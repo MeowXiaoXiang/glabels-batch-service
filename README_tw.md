@@ -8,7 +8,7 @@
 
 ## 啟動
 
-預設 Docker image 已包含 Python、GTK、中文字型與 Python 依賴，主機只需備妥 Docker 與 Compose：
+預設 Docker image 以 Debian 13（Trixie）為基底，包含 Python、GTK、中文字型與 Python 依賴，主機只需備妥 Docker 與 Compose：
 
 ```powershell
 Copy-Item .env.example .env
@@ -19,14 +19,14 @@ curl.exe http://localhost:8000/ready
 
 Compose 會持久掛載 state、output、templates 與 logs。state 保存 SQLite，output 保存 final，兩者都要保留。每個 store 只支援一個服務實例、一個 Uvicorn worker；第二個 owner 會被拒絕，不能直接加 workers 擴充。
 
-不使用 Docker 時，請先準備 Python 3.14.9、可運作的 gLabels batch executable、原生函式庫與字型，再使用 uv 0.13.5。請沿用原本安裝 uv 的方式更新；若由 pip 安裝，可執行 `python -m pip install --upgrade uv==0.13.5`：
+不使用 Docker 時，請先準備 Python 3.15.2、可運作的 gLabels batch executable、原生函式庫與字型，再使用 uv 0.13.10。請沿用原本安裝 uv 的方式更新；若由 pip 安裝，可執行 `python -m pip install --upgrade uv==0.13.10`：
 
 ```powershell
 uv sync --locked --no-dev
 uv run --locked --no-dev python -m app.main
 ```
 
-已驗證的 runtime 為 Python 3.14。uv 將依賴裝入專案自己的 `.venv`，不修改系統 Python 套件；使用 Docker 時不需要在主機另外裝 uv。
+已驗證的 runtime 為 Python 3.15。uv 將依賴裝入專案自己的 `.venv`，不修改系統 Python 套件；使用 Docker 時不需要在主機另外裝 uv。
 
 `.python-version` 固定本機 uv 使用的 Python patch，與 CI、Docker 相同。更新系統 Python 不會自動替換既有 venv 的 interpreter，需另外同步或重建環境。
 

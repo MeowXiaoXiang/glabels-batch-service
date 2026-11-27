@@ -9,8 +9,8 @@ Contribution and commit message guidelines: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Run
 
-The default Docker runtime includes Python, GTK, fonts, and the Python
-dependencies. The host only needs Docker with Compose:
+The default Docker runtime uses Debian 13 (Trixie) and includes Python, GTK,
+fonts, and the Python dependencies. The host only needs Docker with Compose:
 
 ```sh
 cp .env.example .env
@@ -24,7 +24,7 @@ Run one service instance and one Uvicorn worker per store. A second owner of the
 same SQLite store is rejected. SQLite is a local result index, not a distributed
 queue. The default Compose limits are 4 CPUs and 2 GB memory.
 
-To run without Docker, use Python 3.14.9 and install a working gLabels
+To run without Docker, use Python 3.15.2 and install a working gLabels
 batch executable, its native libraries, and fonts:
 
 ```sh
@@ -32,10 +32,10 @@ uv sync --locked --no-dev
 uv run --locked --no-dev python -m app.main
 ```
 
-Local commands use uv 0.13.5. Update uv through the method that installed it;
-for a pip-managed copy, use `python -m pip install --upgrade uv==0.13.5`.
+Local commands use uv 0.13.10. Update uv through the method that installed it;
+for a pip-managed copy, use `python -m pip install --upgrade uv==0.13.10`.
 Docker includes the installation step and
-does not require uv on the host. Python 3.14 is the tested runtime; uv uses a
+does not require uv on the host. Python 3.15 is the tested runtime; uv uses a
 project-local `.venv` without changing your system Python packages.
 The committed `.python-version` selects the tested Python patch for local uv
 commands; Docker and CI use the same patch. Updating the system interpreter does
@@ -300,24 +300,14 @@ service instance; they are not shared across deployments.
 
 ## Development
 
-```sh
-uv sync --locked
-uv run --locked python -m pytest
-uv run --locked python -m ruff check app tests
-uv run --locked python -m ruff format --check app tests
-uv run --locked python -m mypy app
-uv run --locked python -m bandit -c pyproject.toml -r app
-uv pip check
-docker build --target test -t labels-test .
-docker run --rm --cpus 4 --memory 2g labels-test
-docker build --target qt-test -t labels-qt-test .
-docker run --rm --cpus 4 --memory 2g labels-qt-test
-```
+Run `uv sync --locked` to install development tools, then
+`uv run --locked python -m pytest` for the test suite. Full quality checks and
+GTK/Qt container commands are in [tests/README.md](tests/README.md).
 
 Real renderer tests skip explicitly when that executable is unavailable on the
-host; GTK/Qt container stages provide the corresponding binaries. See
-[tests/README.md](tests/README.md). The runtime image does not include research,
-tests, Qt build tools or qpdf CLI. The service does not parse template contents.
+host; GTK/Qt container stages provide the corresponding binaries. The runtime
+image does not include research, tests, Qt build tools or qpdf CLI. The service
+does not parse template contents.
 
 `pyproject.toml` declares runtime dependencies, the `dev` dependency group, and
 tool settings. Commit the generated `uv.lock` with dependency changes; it locks

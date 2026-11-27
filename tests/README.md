@@ -1,8 +1,8 @@
 # Tests
 
-Use Python 3.14.9 (selected by `.python-version`) and uv 0.13.5. Update uv with
+Use Python 3.15.2 (selected by `.python-version`) and uv 0.13.10. Update uv with
 its existing installation method; for a pip-managed copy, use
-`python -m pip install --upgrade uv==0.13.5`, then sync the committed lockfile:
+`python -m pip install --upgrade uv==0.13.10`, then sync the committed lockfile:
 
 ```sh
 uv sync --locked
@@ -85,3 +85,8 @@ it is never part of the runtime image. Actual OOM recovery is not exercised by C
 TestClient uses the locked `httpx2` development dependency. Keep that backend
 consistent across Windows and renderer-container tests; plain `httpx` is not
 needed by this project.
+
+Pytest stores its cache in the ignored `temp/pytest-cache` directory.
+Pytest ignores only SlowAPI 0.1.10's `asyncio.iscoroutinefunction` deprecation
+message from `slowapi.extension`; remove that filter when SlowAPI updates its
+coroutine check. Resource and unraisable warnings remain test errors.

@@ -4,9 +4,9 @@ Repository guidance for coding agents lives in [AGENTS.md](AGENTS.md).
 
 ## Dependencies and local environment
 
-Use Python 3.14.9 and uv 0.13.5, the versions selected by `.python-version`,
+Use Python 3.15.2 and uv 0.13.10, the versions selected by `.python-version`,
 `pyproject.toml`, CI and Docker. Update uv with its existing installation method;
-for a pip-managed installation, use `python -m pip install --upgrade uv==0.13.5`.
+for a pip-managed installation, use `python -m pip install --upgrade uv==0.13.10`.
 From the repository root:
 
 ```sh
@@ -36,7 +36,8 @@ the affected renderer container tests. Review uv upgrades separately and update
 the required version, CI installer, Docker image digest, and documentation
 together. Keep `.python-version`, CI and the Docker Python tag/digest aligned
 when changing the tested runtime patch. `--locked` must remain enabled in CI
-and Docker builds.
+and Docker builds. For a Python minor upgrade, also update `requires-python`,
+the Ruff/Mypy targets, and regenerate `uv.lock` before validation.
 
 Production installs use `uv sync --locked --no-dev`; a local production launch
 through uv also needs `uv run --locked --no-dev ...` to keep development tools
