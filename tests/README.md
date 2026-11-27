@@ -65,12 +65,19 @@ CI audits the locked Linux runtime dependencies and the full dependency export
 (including dev tools) on Linux and Windows. A weekly scheduled audit checks the
 full export on both platforms without renderer builds; scheduled workflows run
 from the default branch. Manual workflow dispatch runs the complete CI pipeline.
-CI also submits a real HTTP
-job, downloads its PDF and checks graceful stop in the production image.
+CI also submits a real HTTP job, downloads its PDF and checks graceful stop. It
+recreates the container with the same state/output volumes, verifies the original
+job ID, PDF SHA-256, copy/page options and expiry, then generates another job.
 `runtime_smoke.py` uses only the standard library against a running service;
 CI supplies `fixtures/gtk.glabels` as its demo template. See the exact commands in
 [ci.yml](../.github/workflows/ci.yml). These checks do not establish a production
 capacity guarantee or replace acceptance with actual templates and printers.
+
+For an image upgrade check, run `python tests/runtime_smoke.py URL --save RECEIPT.json`
+against the old image, then gracefully recreate with the new image and the same
+isolated state/output volumes. Run the script with `--verify RECEIPT.json`, then
+without either flag to check new work. Keep the receipt outside the container;
+remove it and the test containers/volumes after verification.
 
 Quality regression tests also verify app-specific deployment limits and rate counters,
 log severity floors and sink failures, OpenAPI media/error contracts, and execution

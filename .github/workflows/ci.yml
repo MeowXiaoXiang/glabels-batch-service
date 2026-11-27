@@ -84,20 +84,35 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t labels-runtime .
-      - name: Generate, download and gracefully stop
+      - name: Generate, recreate and verify retained downloads
         run: |
-          docker run -d --name labels-ci-runtime --cpus 2 --memory 1g -e MAX_LABELS_PER_BATCH=2 -p 127.0.0.1:18000:8000 labels-runtime
-          for attempt in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:18000/ready; then break; fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:18000/ready
-          docker cp tests/fixtures/gtk.glabels labels-ci-runtime:/app/templates/demo.glabels
+          start_runtime() {
+            docker run -d --name labels-ci-runtime --cpus 2 --memory 1g \
+              -e MAX_LABELS_PER_BATCH=2 -p 127.0.0.1:18000:8000 \
+              -v labels-ci-state:/app/state -v labels-ci-output:/app/output labels-runtime
+            for attempt in $(seq 1 40); do
+              if curl -fsS http://127.0.0.1:18000/ready; then break; fi
+              sleep 1
+            done
+            curl -fsS http://127.0.0.1:18000/ready
+            docker cp tests/fixtures/gtk.glabels labels-ci-runtime:/app/templates/demo.glabels
+          }
+          stop_runtime() {
+            docker stop --timeout 60 labels-ci-runtime
+            test "$(docker inspect --format '{{.State.ExitCode}}' labels-ci-runtime)" = 0
+            docker logs labels-ci-runtime
+            docker rm labels-ci-runtime
+          }
+          start_runtime
+          python tests/runtime_smoke.py http://127.0.0.1:18000 --save "$RUNNER_TEMP/job-receipt.json"
+          stop_runtime
+          start_runtime
+          python tests/runtime_smoke.py http://127.0.0.1:18000 --verify "$RUNNER_TEMP/job-receipt.json"
           python tests/runtime_smoke.py http://127.0.0.1:18000
-          docker stop --time 60 labels-ci-runtime
-          test "$(docker inspect --format '{{.State.ExitCode}}' labels-ci-runtime)" = 0
+          stop_runtime
       - name: Logs and teardown
         if: always()
         run: |
           docker logs labels-ci-runtime || true
           docker rm -f labels-ci-runtime || true
+          docker volume rm labels-ci-state labels-ci-output || true
