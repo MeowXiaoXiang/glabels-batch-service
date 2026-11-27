@@ -41,7 +41,12 @@ class GlabelsRenderer:
     async def run_batch(
         self, *, output_pdf: Path, template_path: Path, csv_path: Path
     ) -> None:
-        await owned(asyncio.create_task(self._run(output_pdf, template_path, csv_path)))
+        await owned(
+            asyncio.create_task(
+                self._run(output_pdf, template_path, csv_path),
+                name=f"render:{output_pdf.stem}",
+            )
+        )
 
     async def _read(self, stream: asyncio.StreamReader | None) -> str:
         if stream is None:

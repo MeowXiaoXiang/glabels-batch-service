@@ -67,7 +67,9 @@ class PdfMerger:
         expected_pages: list[int] | None = None,
     ) -> int:
         return await owned(
-            asyncio.create_task(self._merge(paths, destination, expected_pages))
+            asyncio.create_task(
+                self._merge(paths, destination, expected_pages), name="pdf-merge"
+            )
         )
 
     async def _merge(
@@ -101,7 +103,9 @@ class PdfMerger:
                     raise TimeoutError("PDF operation exceeded its deadline")
                 return wrapped.result()
             except TimeoutError, BrokenProcessPool, asyncio.CancelledError:
-                cleanup = asyncio.create_task(self._stop(hard=True))
+                cleanup = asyncio.create_task(
+                    self._stop(hard=True), name="pdf-worker-reap"
+                )
                 await settle(cleanup)
                 self.restarts += 1
                 # Replacement is lazy and happens before the next submission.

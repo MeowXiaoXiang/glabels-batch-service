@@ -50,7 +50,9 @@ def create_app(
                 on_failure()
 
         watcher = (
-            asyncio.create_task(watch_failure()) if on_failure is not None else None
+            asyncio.create_task(watch_failure(), name="coordinator-watch")
+            if on_failure is not None
+            else None
         )
         try:
             yield

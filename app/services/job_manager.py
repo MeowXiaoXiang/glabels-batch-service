@@ -105,7 +105,8 @@ class JobManager:
             self._failure_cleanup = asyncio.create_task(
                 self._fail_pending(
                     "execution_unavailable", "Service cannot safely continue execution"
-                )
+                ),
+                name="fail-pending-jobs",
             )
 
     async def _fail_pending(self, code: str, message: str) -> None:
@@ -140,7 +141,7 @@ class JobManager:
                 await self._recover(row, "interrupted")
             await self.cleanup()
             self.accepting = True
-            self._cleanup = asyncio.create_task(self._cleanup_loop())
+            self._cleanup = asyncio.create_task(self._cleanup_loop(), name="job-expiry")
         except BaseException:
             self.accepting = False
             try:
@@ -150,7 +151,7 @@ class JobManager:
             raise
 
     async def submit_job(self, req: LabelRequest) -> str:
-        task = asyncio.create_task(self._submit(req))
+        task = asyncio.create_task(self._submit(req), name="job-admission")
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
@@ -198,7 +199,9 @@ class JobManager:
             return
         while self.pending and len(self.active) < self.cfg.MAX_INFLIGHT_JOBS:
             identifier, request = self.pending.popleft()
-            task = asyncio.create_task(self._execute(identifier, request))
+            task = asyncio.create_task(
+                self._execute(identifier, request), name=f"job:{identifier}"
+            )
             self.active[identifier] = task
 
             def finished(result: asyncio.Task[None], job_id: str = identifier) -> None:

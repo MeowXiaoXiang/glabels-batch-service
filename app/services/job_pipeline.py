@@ -97,7 +97,7 @@ class JobPipeline:
 
         try:
             async with asyncio.TaskGroup() as group:
-                watchdog = group.create_task(monitor())
+                watchdog = group.create_task(monitor(), name=f"job:{job_id}:workspace")
                 await self._body(job_id, req, workspace, staging)
                 watchdog.cancel()
         finally:
@@ -145,8 +145,10 @@ class JobPipeline:
                     progress.rendered_batches += 1
 
         async with asyncio.TaskGroup() as renders:
-            for _ in range(min(count, self.scheduler.budget)):
-                renders.create_task(render_batches())
+            for index in range(min(count, self.scheduler.budget)):
+                renders.create_task(
+                    render_batches(), name=f"job:{job_id}:render:{index}"
+                )
         if count > 1:
             await self.store.stage(job_id, "merging")
         assembled = workspace / "assembled.pdf"

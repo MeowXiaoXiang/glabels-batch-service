@@ -97,3 +97,27 @@ Pytest stores its cache in the ignored `temp/pytest-cache` directory.
 Pytest ignores only SlowAPI 0.1.10's `asyncio.iscoroutinefunction` deprecation
 message from `slowapi.extension`; remove that filter when SlowAPI updates its
 coroutine check. Resource and unraisable warnings remain test errors.
+
+## Performance diagnostics
+
+`python -m tests.profile_workload --scenario pressure` runs eight real jobs in
+isolated temporary directories and prints manager startup/job timings as JSON.
+Scenarios are `normal`, `pressure`, and `recovery` (kill the PDF worker, verify
+failure and recovery); use `--renderer qt` or `--rounds 3` as needed. Each job has
+24 pages in three batches by default; `--records 48 --batch-size 48` produces
+96 pages in two batches. These small batches are diagnostic inputs, not deployment
+recommendations. Compare unprofiled runs with identical CPU/memory limits first.
+
+Python 3.15 sampling can show named jobs, render tasks and PDF merge/reap tasks:
+
+```sh
+docker run --rm --cpus 4 --memory 2g --cap-add SYS_PTRACE -v ./temp/profiles:/profiles labels-qt-test python -m profiling.sampling run --async-aware --async-mode all --flamegraph -o /profiles/waits.html -m tests.profile_workload --scenario pressure --rounds 3
+```
+
+For Python CPU work, replace `--async-aware --async-mode all` with
+`--mode cpu --all-threads --subprocesses` and use a separate output file. Waiting
+task samples describe dependencies; their totals are not CPU utilization.
+The profiler observes Python processes; gLabels internals need native tools.
+Keep profiles under ignored `temp/`, rerun during maintenance or a slowdown,
+and review the [profiler options](https://docs.python.org/3.15/library/profiling.sampling.html)
+when upgrading Python. Profiling is opt-in and requires process-read permission.
