@@ -83,6 +83,14 @@ Quality regression tests also verify app-specific deployment limits and rate cou
 log severity floors and sink failures, OpenAPI media/error contracts, and execution
 failures that must retain resource accounting.
 
+As of 2026-12-26, the dependency audit still reports Pillow 13.0.0's
+[CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9),
+with no fixed release published on PyPI. The advisory requires specific ImageMath
+integer divide/modulo operations; the service's PDF merge/validation path does
+not invoke ImageMath. Keep the finding visible and track the upstream fix; CI
+does not suppress this advisory. Updating filelock removes the previously
+reported development dependency findings.
+
 Regression tests exercise repeated cold spawn and external worker kills,
 continuous mixed scheduler producers with cancellation, transient/persistent
 SQLite write failures, and fatal shutdown through a separate server process.
