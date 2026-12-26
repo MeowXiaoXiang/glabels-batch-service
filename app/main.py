@@ -19,14 +19,11 @@ from prometheus_client import (
     generate_latest,
 )
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily, Metric
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
 
 from app import SERVICE_NAME, VERSION
 from app.api.jobs import create_router
 from app.config import Settings, settings
 from app.core.body_limit import BodyLimitMiddleware
-from app.core.limiter import create_limiter
 from app.core.logger import setup_logger
 from app.services.job_manager import JobManager
 
@@ -72,9 +69,6 @@ def create_app(
         description="Generate label PDFs with GTK or Qt gLabels and download completed jobs until they expire.",
     )
     application.state.settings = cfg
-    limiter = create_limiter()
-    application.state.limiter = limiter
-    application.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
     application.add_middleware(
         BodyLimitMiddleware,
         max_bytes=cfg.MAX_REQUEST_BYTES,
@@ -196,7 +190,7 @@ def create_app(
                 generate_latest(registry), headers={"Content-Type": CONTENT_TYPE_LATEST}
             )
 
-    application.include_router(create_router(limiter, cfg.RATE_LIMIT))
+    application.include_router(create_router())
     return application
 
 

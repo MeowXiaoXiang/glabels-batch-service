@@ -6,8 +6,45 @@ from uuid import uuid4
 import pikepdf
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.main import create_app
+from app.services.job_manager import JobManager
 from app.services.job_store import SCHEMA, now_ms
+
+
+def test_normal_unicode_and_legacy_rate_setting(
+    service_settings, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(JobManager, "_pump", lambda self: None)
+    legacy = tmp_path / "legacy.env"
+    legacy.write_text("RATE_LIMIT=not-a-rate\n", encoding="utf-8")
+    cfg = Settings(_env_file=legacy, **service_settings.model_dump())
+    cfg.SHUTDOWN_TIMEOUT = 0.01
+    with TestClient(create_app(cfg)) as client:
+        response = client.post(
+            "/labels/print",
+            content='{"template_name":"demo.glabels","data":[{"ITEM":"中文\\ud83d\\ude00"}]}',
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 202
+        assert client.app.state.job_manager.pending[0][1].data == [{"ITEM": "中文😀"}]
+        assert "RATE_LIMIT" not in type(cfg).model_fields
+
+
+def test_queue_capacity_still_returns_503_with_retry_after(
+    service_settings, monkeypatch
+):
+    monkeypatch.setattr(JobManager, "_pump", lambda self: None)
+    service_settings.MAX_PENDING_JOBS = 1
+    service_settings.SHUTDOWN_TIMEOUT = 0.01
+    payload = {"template_name": "demo.glabels", "data": [{"ITEM": "A"}]}
+    with TestClient(create_app(service_settings)) as client:
+        assert client.post("/labels/print", json=payload).status_code == 202
+        rejected = client.post("/labels/print", json=payload)
+        assert rejected.status_code == 503
+        assert rejected.headers["Retry-After"] == "5"
+        assert len(client.get("/labels/jobs").json()) == 1
+        assert client.app.state.job_manager.submitted == 1
 
 
 def test_full_public_contract_and_download(service_settings, fake_renderer):

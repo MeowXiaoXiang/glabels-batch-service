@@ -303,8 +303,10 @@ Uvicorn's own server logs use its separate logging configuration.
 Open `/docs` for request examples, field semantics, response formats and error
 codes. Deployment-specific limits are enforced using the active application's
 configuration before accepting a job; schema types and basic data validity are
-checked separately. Submission rate limits are per client address and per
-service instance; they are not shared across deployments.
+checked separately. There is no per-client submission frequency quota or 429
+response. `RATE_LIMIT` has been removed; an old value is ignored and should be
+deleted from deployment configuration. Capacity limits remain in effect, with
+503 and `Retry-After` when work cannot be admitted.
 
 ## Development
 

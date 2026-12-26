@@ -45,7 +45,6 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "text"
     LOG_DIR: str = "logs"
     REQUEST_ID_HEADER: str = "X-Request-ID"
-    RATE_LIMIT: str = "60/minute"
     ENABLE_METRICS: bool = True
     CORS_ALLOW_ORIGINS: str = ""
 

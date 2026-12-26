@@ -79,7 +79,7 @@ isolated state/output volumes. Run the script with `--verify RECEIPT.json`, then
 without either flag to check new work. Keep the receipt outside the container;
 remove it and the test containers/volumes after verification.
 
-Quality regression tests also verify app-specific deployment limits and rate counters,
+Quality regression tests also verify app-specific deployment limits and submission admission,
 log severity floors and sink failures, OpenAPI media/error contracts, and execution
 failures that must retain resource accounting.
 
@@ -108,9 +108,8 @@ consistent across Windows and renderer-container tests; plain `httpx` is not
 needed by this project.
 
 Pytest stores its cache in the ignored `temp/pytest-cache` directory.
-Pytest ignores only SlowAPI 0.1.10's `asyncio.iscoroutinefunction` deprecation
-message from `slowapi.extension`; remove that filter when SlowAPI updates its
-coroutine check. Resource and unraisable warnings remain test errors.
+Resource and unraisable warnings remain test errors. The former SlowAPI-specific
+deprecation filter has been removed with that dependency.
 
 ## Performance diagnostics
 

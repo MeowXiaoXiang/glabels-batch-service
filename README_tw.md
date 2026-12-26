@@ -157,4 +157,4 @@ v3 直接更新 API 與設定：移除 running、模板解析欄位、MAX_PARALL
 
 `LOG_LEVEL` 是應用程式日誌的最低門檻。Console 直接使用此等級；`system.log` 取它與 INFO 較嚴格者，`error.log` 取它與 ERROR 較嚴格者。因此 DEBUG 只進 console；設為 ERROR 後，應用程式的所有日誌輸出都排除 INFO。`LOG_FORMAT=text`／`json` 同時套用至 console 與檔案；目錄或檔案建立失敗時，console 仍維持指定等級與格式。每個檔案 sink 在 5 MB 輪替，保留 10 份輪替檔案。Uvicorn 自己的伺服器日誌使用另一套 logging 設定。
 
-`/docs` 提供請求範例、欄位語意、PDF／SSE 格式及錯誤回應。部署限制使用目前 app 的設定，在接受任務前檢查；型別與基本資料有效性由模型另外驗證。提交限流依用戶端位址及服務 instance 分別計數，不跨部署共用。
+`/docs` 提供請求範例、欄位語意、PDF／SSE 格式及錯誤回應。部署限制使用目前 app 的設定，在接受任務前檢查；型別與基本資料有效性由模型另外驗證。服務不再設定每用戶端提交頻率配額，也不回 429。`RATE_LIMIT` 已移除，舊值會被忽略，請從部署設定刪除。佇列、並行、CPU、請求／PDF 大小及磁碟限制保留，無法接受工作時仍回 503 與 `Retry-After`。

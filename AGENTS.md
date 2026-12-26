@@ -23,7 +23,7 @@ a push.
 
 ## Architecture
 
-- Each app owns its router and in-memory rate limiter. Request models validate
+- Each app owns its router; submissions have no per-client rate quota. Request models validate
   fixed data contracts; admission/batch planning uses that app's deployment
   limits. Do not bind configurable request limits to module-global settings.
 - `LOG_LEVEL` is a floor for every application log sink, including failure
