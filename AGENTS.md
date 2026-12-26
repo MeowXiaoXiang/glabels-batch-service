@@ -15,8 +15,8 @@ a push.
   parallel requirements or constraints file.
 - Run `uv sync --locked`, then `uv run --locked python -m pytest`, Ruff check and
   format checks, Mypy, Bandit, and `uv pip check`. Follow the CI workflow for the
-  exported-lock runtime/full dependency audits and container checks. The weekly
-  scheduled job checks both Windows and Linux without rebuilding renderers.
+  exported-lock runtime/full dependency audits and container checks. CI runs on
+  configured push/PR events or manual dispatch, with no periodic schedule.
 - Host renderer tests skip explicitly if a binary is unavailable. Use fresh
   `test` and `qt-test` Docker targets to exercise real GTK and Qt respectively.
 - Keep the version in `app/__init__.py` synchronized with `pyproject.toml`.

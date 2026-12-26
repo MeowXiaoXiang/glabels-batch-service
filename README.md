@@ -340,10 +340,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dependency updates. gLabels, Qt/GTK,
 fonts, and other OS packages are managed by the deployment, separately from uv;
 the default Docker image installs the GTK stack.
 
-CI audits both runtime and development dependencies. A lightweight weekly audit
-runs on Ubuntu and Windows after the workflow reaches the default branch; it
-does not rebuild renderer images. Normal pushes/PRs and manual runs retain the
-full checks. Native OS libraries and certificate stores bundled inside tools
+CI audits both runtime and development dependencies on Ubuntu and Windows.
+Configured push/PR events and manual runs execute the full checks; no periodic
+audit is scheduled. Use manual dispatch when reviewing dependencies between
+code changes. Native OS libraries and certificate stores bundled inside tools
 still need separate upstream review.
 
 Version 3 changes the API and environment configuration directly: `running`,

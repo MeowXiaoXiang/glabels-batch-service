@@ -151,7 +151,7 @@ SIGTERM 先停止接單並等待已接受的工作完成，超過期限再停止
 
 使用 [tests/README.md](tests/README.md) 的品質檢查與 GTK／Qt container tests。正式 image 不放 research、tests、Qt 編譯工具或 qpdf CLI；服務程式不解析模板內容。
 
-CI 同時稽核 runtime 與開發依賴。workflow 合入預設分支後，每週另在 Ubuntu／Windows 跑輕量安全稽核，不重建 renderer 映像；平常 push／PR 與手動執行保留完整檢查。OS 原生函式庫與工具內嵌的憑證庫仍需另外追蹤上游公告。
+CI 在 Ubuntu／Windows 同時稽核 runtime 與開發依賴。符合 workflow 條件的 push／PR 與手動執行會跑完整檢查，不設固定稽核排程；沒有程式變更時，可在維護時手動執行以檢查依賴。OS 原生函式庫與工具內嵌的憑證庫仍需另外追蹤上游公告。
 
 v3 直接更新 API 與設定：移除 running、模板解析欄位、MAX_PARALLEL、KEEP_CSV，請對照新的 `.env.example`。不維護舊版相容層。
 

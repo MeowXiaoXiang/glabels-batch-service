@@ -62,9 +62,9 @@ CI requires at least 80% statement coverage for each full suite. Targeted test
 runs can use `--no-cov`; do not use their partial totals as full-suite coverage.
 
 CI audits the locked Linux runtime dependencies and the full dependency export
-(including dev tools) on Linux and Windows. A weekly scheduled audit checks the
-full export on both platforms without renderer builds; scheduled workflows run
-from the default branch. Manual workflow dispatch runs the complete CI pipeline.
+(including dev tools) on Linux and Windows. Configured push/PR events and manual
+workflow dispatch run the complete CI pipeline. No periodic audit is scheduled;
+use manual dispatch to check dependencies between code changes.
 CI also submits a real HTTP job, downloads its PDF and checks graceful stop. It
 recreates the container with the same state/output volumes, verifies the original
 job ID, PDF SHA-256, copy/page options and expiry, then generates another job.
