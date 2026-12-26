@@ -82,6 +82,12 @@ remove it and the test containers/volumes after verification.
 Quality regression tests also verify app-specific deployment limits and submission admission,
 log severity floors and sink failures, OpenAPI media/error contracts, and execution
 failures that must retain resource accounting.
+HTTP regression cases reject overflowing/nonfinite numbers and unencodable
+Unicode with JSON/UTF-8-safe 422 responses, including nested invalid inputs,
+without creating jobs. Normal CJK, emoji and escaped surrogate pairs remain
+valid. Same-client submissions above the former quota have no 429; real capacity
+rejections still use 503. Metrics tests
+keep standard method labels distinct and group arbitrary methods under `OTHER`.
 
 Cleanup tests cover post-publication deletion failures, original generation
 errors, bounded/fair temporary retries, staging-only restart recovery, workspace

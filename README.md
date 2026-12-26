@@ -197,8 +197,14 @@ event with `{"code":"not_found"}` and closes the stream.
 Records contain scalar values only. CSV columns follow first appearance across
 the whole request, remain consistent across batches, and always include a header.
 Missing/null values become empty cells, booleans `true`/`false`; quoting and
-newlines use standard UTF-8 CSV. Nested values, NUL and nonfinite numbers are
-rejected. The template provider owns field mapping and layout correctness.
+newlines use standard UTF-8 CSV. Nested values, NUL, nonfinite numbers and
+unpaired Unicode surrogates are rejected with HTTP 422, including numeric
+overflow such as `1e400`. Template names, column names and string values must
+be UTF-8 encodable. Validation
+errors keep the `detail` array; nonfinite values echoed in error inputs are
+represented as strings (`nan`, `inf`, `-inf`); unpaired surrogates are shown as
+literal escape text so decoded error strings remain UTF-8 encodable.
+The template provider owns field mapping and layout correctness.
 
 Request options: `copies` defaults to 1; `copy_order` is `sets` or `per_record`;
 `labels_per_page` is a positive integer or null. Status/SSE retain these options
@@ -299,6 +305,9 @@ all application log outputs. `LOG_FORMAT=text` or `json` applies to console and
 files. If a log directory or file cannot be opened, console logging retains the
 configured level and format. Files rotate at 5 MB and retain 10 rotated files per sink.
 Uvicorn's own server logs use its separate logging configuration.
+
+HTTP latency metrics retain standard HTTP method names and group other methods
+under `OTHER`, so arbitrary client method names cannot create unbounded labels.
 
 Open `/docs` for request examples, field semantics, response formats and error
 codes. Deployment-specific limits are enforced using the active application's

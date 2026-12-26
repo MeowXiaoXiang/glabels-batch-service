@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from loguru import logger
+from prometheus_client.parser import text_string_to_metric_families
 
 from app.core.errors import ExecutionUnavailable
 from app.core.logger import setup_logger
@@ -13,6 +14,37 @@ from app.main import create_app
 from app.schema import LabelRequest
 from app.services.job_manager import JobManager
 from app.services.resource_scheduler import ResourceScheduler
+
+
+def test_metrics_bound_unknown_methods_and_keep_standard_methods(service_settings):
+    methods = [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "DELETE",
+        "CONNECT",
+        "OPTIONS",
+        "TRACE",
+        "PATCH",
+    ]
+    with TestClient(create_app(service_settings)) as client:
+        for method in methods:
+            response = client.request(method, "/health")
+            assert response.status_code == (200 if method == "GET" else 405)
+        for index in range(20):
+            assert client.request(f"X-REVIEW-{index}", "/health").status_code == 405
+        samples = (
+            sample
+            for family in text_string_to_metric_families(client.get("/metrics").text)
+            for sample in family.samples
+            if sample.name == "http_request_duration_seconds_count"
+            and sample.labels["route"] == "/health"
+        )
+        assert {sample.labels["method"]: sample.value for sample in samples} == {
+            **dict.fromkeys(methods, 1),
+            "OTHER": 20,
+        }
 
 
 @pytest.mark.parametrize(

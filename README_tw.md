@@ -111,7 +111,7 @@ SSE 的 `status` 事件包含 job JSON；狀態未變時送出 keepalive 註解�
 
 請求欄位：`copies` 預設 1、`copy_order` 為 `sets`／`per_record`、`labels_per_page` 為正整數或 null。狀態與 SSE 會保存排列／分頁宣告供重啟後查詢。SQLite schema v1 已包含排列與分頁欄位；遇到不支援的結構版本會在啟動時拒絕開啟。
 
-資料只接受 scalar；CSV 依全 job 欄位首次出現順序產生一致 header，UTF-8 編碼、標準 quoting，null／缺值為空字串，boolean 為 true／false。巢狀物件、NUL、非有限數字會被拒絕。
+資料只接受 scalar；CSV 依全 job 欄位首次出現順序產生一致 header，UTF-8 編碼、標準 quoting，null／缺值為空字串，boolean 為 true／false。巢狀物件、NUL、非有限數字及未配對的 Unicode 代理字元回 HTTP 422，包含 `1e400` 這類數值溢位。模板名稱、欄名及字串值都必須可編碼為 UTF-8。驗證錯誤保留 `detail` 陣列；錯誤輸入中回顯的非有限值以字串 `nan`／`inf`／`-inf` 表示，未配對代理字元則顯示為跳脫文字，讓解碼後的錯誤字串也能正常編碼為 UTF-8。
 
 ## 保存與重啟
 
@@ -156,5 +156,7 @@ v3 直接更新 API 與設定：移除 running、模板解析欄位、MAX_PARALL
 ## 日誌與 API 文件
 
 `LOG_LEVEL` 是應用程式日誌的最低門檻。Console 直接使用此等級；`system.log` 取它與 INFO 較嚴格者，`error.log` 取它與 ERROR 較嚴格者。因此 DEBUG 只進 console；設為 ERROR 後，應用程式的所有日誌輸出都排除 INFO。`LOG_FORMAT=text`／`json` 同時套用至 console 與檔案；目錄或檔案建立失敗時，console 仍維持指定等級與格式。每個檔案 sink 在 5 MB 輪替，保留 10 份輪替檔案。Uvicorn 自己的伺服器日誌使用另一套 logging 設定。
+
+HTTP latency metrics 保留標準 HTTP method 名稱，其餘統一歸為 `OTHER`，避免任意 method 名稱產生無上限的監控標籤。
 
 `/docs` 提供請求範例、欄位語意、PDF／SSE 格式及錯誤回應。部署限制使用目前 app 的設定，在接受任務前檢查；型別與基本資料有效性由模型另外驗證。服務不再設定每用戶端提交頻率配額，也不回 429。`RATE_LIMIT` 已移除，舊值會被忽略，請從部署設定刪除。佇列、並行、CPU、請求／PDF 大小及磁碟限制保留，無法接受工作時仍回 503 與 `Retry-After`。

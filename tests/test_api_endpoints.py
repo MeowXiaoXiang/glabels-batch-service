@@ -1,15 +1,54 @@
+import json
 import sqlite3
 import time
 from contextlib import closing
 from uuid import uuid4
 
 import pikepdf
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
 from app.services.job_manager import JobManager
 from app.services.job_store import SCHEMA, now_ms
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"data": [{"ITEM": "\ud800"}]},
+        {"data": [{"\udfff": "A"}]},
+        {"template_name": "\ud800.glabels"},
+        {"data": [{"ITEM": {"nested": ["\ud800"]}}]},
+        {"extra": {"\ud800": "\udfff"}},
+        {"copies": "\ud800"},
+    ],
+)
+def test_unencodable_unicode_returns_422_without_creating_jobs(
+    service_settings, invalid
+):
+    payload = {"template_name": "demo.glabels", "data": [{"ITEM": "A"}]} | invalid
+    with TestClient(
+        create_app(service_settings), raise_server_exceptions=False
+    ) as client:
+        response = client.post(
+            "/labels/print",
+            content=json.dumps(payload),
+            headers={
+                "Content-Type": "application/json",
+                "X-Request-ID": "invalid-unicode",
+            },
+        )
+        assert response.status_code == 422
+        assert response.headers["X-Request-ID"] == "invalid-unicode"
+        errors = response.json()["detail"]
+        assert errors
+        # Parsed error strings and keys must also be valid Unicode, not merely
+        # a wire response containing escaped unpaired surrogate code units.
+        json.dumps(errors, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        assert client.get("/labels/jobs").json() == []
+        assert client.app.state.job_manager.submitted == 0
 
 
 def test_normal_unicode_and_legacy_rate_setting(
@@ -45,6 +84,50 @@ def test_queue_capacity_still_returns_503_with_retry_after(
         assert rejected.headers["Retry-After"] == "5"
         assert len(client.get("/labels/jobs").json()) == 1
         assert client.app.state.job_manager.submitted == 1
+
+
+@pytest.mark.parametrize(
+    "number,encoded",
+    [
+        ("1e400", "inf"),
+        ("-1e400", "-inf"),
+        ("NaN", "nan"),
+        ("Infinity", "inf"),
+        ("-Infinity", "-inf"),
+    ],
+)
+def test_nonfinite_input_returns_422_without_creating_jobs(
+    service_settings, number, encoded
+):
+    payload = {"template_name": "demo.glabels", "data": [{"ITEM": "A"}]}
+    cases = [
+        payload | {"data": [{"ITEM": "NUMBER"}]},
+        payload | {"data": [{"ITEM": {"nested": ["NUMBER"]}}]},
+        payload | {"copies": "NUMBER"},
+        payload | {"extra": ["NUMBER", 1.25, True, None]},
+    ]
+    with TestClient(
+        create_app(service_settings), raise_server_exceptions=False
+    ) as client:
+        for invalid in cases:
+            response = client.post(
+                "/labels/print",
+                content=json.dumps(invalid).replace('"NUMBER"', number),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Request-ID": "invalid-number",
+                },
+            )
+            assert response.status_code == 422
+            assert response.headers["X-Request-ID"] == "invalid-number"
+            errors = response.json()["detail"]
+            assert errors and all(
+                {"type", "loc", "msg", "input"} <= error.keys() for error in errors
+            )
+            assert encoded in json.dumps(errors, allow_nan=False)
+        assert errors[0]["input"] == [encoded, 1.25, True, None]
+        assert client.get("/labels/jobs").json() == []
+        assert client.app.state.job_manager.submitted == 0
 
 
 def test_full_public_contract_and_download(service_settings, fake_renderer):

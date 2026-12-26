@@ -1,6 +1,7 @@
 """FastAPI lifespan owns exactly one local coordinator and persistent store."""
 
 import asyncio
+import math
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
@@ -9,6 +10,8 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from loguru import logger
@@ -26,6 +29,10 @@ from app.config import Settings, settings
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.logger import setup_logger
 from app.services.job_manager import JobManager
+
+_HTTP_METHODS = frozenset(
+    {"GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH"}
+)
 
 
 def create_app(
@@ -143,10 +150,28 @@ def create_app(
         response.headers[cfg.REQUEST_ID_HEADER] = identifier
         route = getattr(request.scope.get("route"), "path", "unmatched")
         if cfg.ENABLE_METRICS:
-            latency.labels(request.method, route, str(response.status_code)).observe(
+            method = request.method if request.method in _HTTP_METHODS else "OTHER"
+            latency.labels(method, route, str(response.status_code)).observe(
                 time.monotonic() - started
             )
         return response
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid_request(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        # Invalid inputs can include nonfinite numbers or unpaired surrogates,
+        # even inside nested values and keys. Keep the error body JSON/UTF-8 safe.
+        detail = jsonable_encoder(
+            exc.errors(),
+            custom_encoder={
+                float: lambda value: value if math.isfinite(value) else str(value),
+                str: lambda value: value.encode(
+                    "utf-8", errors="backslashreplace"
+                ).decode("utf-8"),
+            },
+        )
+        return JSONResponse({"detail": detail}, status_code=422)
 
     @application.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
