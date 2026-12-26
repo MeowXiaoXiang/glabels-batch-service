@@ -35,8 +35,13 @@ class GlabelsRenderer:
         self.healthy = True
 
     def verify(self) -> None:
-        if shutil.which(self.glabels_bin) is None:
+        executable = shutil.which(self.glabels_bin)
+        if executable is None:
             raise FileNotFoundError("Configured GLABELS_EXECUTABLE is unavailable")
+        # Bind executable lookup to the service cwd, before each invocation
+        # switches to the template directory (including relative PATH entries).
+        # Keep symlink spelling: wrappers may dispatch by their invoked name.
+        self.glabels_bin = str(Path(executable).absolute())
 
     async def run_batch(
         self, *, output_pdf: Path, template_path: Path, csv_path: Path

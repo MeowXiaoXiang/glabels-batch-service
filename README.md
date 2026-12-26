@@ -85,7 +85,9 @@ GLABELS_EXECUTABLE=glabels-3-batch
 ```
 
 The same adapter passes `-o`, `-i`, `--copies=1`, and the template path as separate
-arguments. Shell command strings are not supported. A compatible wrapper must
+arguments. Executable names and relative paths resolve to an absolute path at
+startup, relative to the service working directory, before invocations switch
+to the template directory. Shell command strings are not supported. A compatible wrapper must
 forward arguments, exit codes and signals, and own its children. Install the Qt
 runtime, fonts and platform support first; changing a path does not install them.
 For a headless Qt deployment, provide a supported platform configuration such as

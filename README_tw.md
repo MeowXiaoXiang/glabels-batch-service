@@ -50,6 +50,8 @@ API 沒有內建身分驗證，請部署在可信任的網路，或由前方 gat
 
 設定 `GLABELS_EXECUTABLE` 為執行檔名稱或路徑，重啟即可套用。預設 `glabels-3-batch`，Qt 可用 `glabels-batch-qt` 或相容 wrapper。服務用獨立 argv 傳遞 `-o`、`-i`、`--copies=1` 與 template，不執行 shell command 字串。
 
+執行檔名稱及相對路徑會在啟動時，以服務工作目錄為基準解析並保存為絕對路徑；後續切換至模板目錄執行時，仍使用同一個執行檔。
+
 請先準備對應的 renderer、runtime、字型與平台環境。更換路徑不會安裝 Qt；無顯示器的 Qt 部署可提供適用的 `QT_QPA_PLATFORM=offscreen` 或 wrapper。wrapper 要正確傳參數、退出碼與信號並管理子程序。預設 production image 保留 GTK，`qt-test` target 另行建置固定 Qt 上游版本供驗證。
 
 模板內容完全由 renderer 理解，服務不解析／轉換 XML、不推測欄位、不提供 sidecar metadata。模板提供者負責選用相容格式及正確的 CSV 欄位設定。
