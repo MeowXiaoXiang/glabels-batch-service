@@ -211,15 +211,23 @@ Schema v1 includes copy ordering and page declarations. Unsupported schema
 versions are rejected at startup.
 The main process publishes a validated file by rename, then marks the job done.
 Only final PDFs are downloadable. CSVs, batch PDFs and staging files are normally
-removed when processing ends. Files left after a forced stop are removed at job
-expiry if they still exist; they are not inputs for automatic resume.
+removed when processing ends, after actual operations stop. A temporary deletion
+failure counts as a failed cleanup attempt in `cleanup_failures` and retries on `CLEANUP_INTERVAL`, without
+changing the job result or its expiry. Each cycle processes at most
+`CLEANUP_BATCH_SIZE` temporary retries, separately from the expiry batch;
+failures rotate so they cannot block other retries. Workspace accounting is
+removed once that workspace is deleted, even if staging cleanup must retry.
+Startup reconciles unfinished jobs, then discovers indexed terminal-job
+workspaces and `.part` files for cleanup. These are never inputs for automatic
+resume. Unindexed files are left alone.
 
 Completed results remain available under their original job ID after a normal
 service/container restart, until their recorded expiry (24 hours by default).
 Restarting, downloading again or changing retention does not extend that expiry.
 Startup reconciles a published final whose completion transaction was interrupted.
-Other unfinished jobs become `failed` with `interrupted`; no automatic resume,
-retry, request deduplication or durable input-payload storage is provided.
+Other unfinished jobs become `failed` with `interrupted`; no automatic job
+resume/regeneration retry, request deduplication or durable input-payload storage
+is provided.
 
 Expired/unknown jobs return 404. An unexpired completed job with a missing final
 returns 410; unfinished downloads return 409. Cleanup coordinates open downloads,

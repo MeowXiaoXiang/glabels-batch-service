@@ -29,7 +29,8 @@ a push.
 - `LOG_LEVEL` is a floor for every application log sink, including failure
   fallback; system and error files additionally retain INFO and ERROR floors.
   Logger setup receives its configuration explicitly. Uvicorn logs are separate.
-- `JobManager` owns admission and lifecycle; `job_pipeline.py` dispatches render
+- `JobManager` owns admission, lifecycle and temporary cleanup retries;
+  `job_pipeline.py` dispatches render
   and merge work through the shared weighted CPU budget.
 - Fatal coordinator faults stop admission and settle queued jobs; failed store
   writes leave rows for restart reconciliation. The non-reloading project launcher
@@ -51,7 +52,9 @@ a push.
 - States are `pending → rendering → merging → done`, or `failed`. A single batch
   can skip the merging state but still undergoes isolated PDF validation.
 - `output/<job_id>.pdf` is the only downloadable artifact. Temporary CSV/batch
-  PDFs are cleaned after actual operations stop. Keep state/output persistent.
+  PDFs are cleaned after actual operations stop. Cleanup failures do not change
+  terminal results; retry them on the cleanup interval and rebuild indexed
+  temporary residue ownership at startup. Keep state/output persistent.
 
 ## Changes and verification
 

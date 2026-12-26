@@ -83,6 +83,12 @@ Quality regression tests also verify app-specific deployment limits and rate cou
 log severity floors and sink failures, OpenAPI media/error contracts, and execution
 failures that must retain resource accounting.
 
+Cleanup tests cover post-publication deletion failures, original generation
+errors, bounded/fair temporary retries, staging-only restart recovery, workspace
+accounting, indexed ownership and repeated cancellation during cleanup I/O.
+Completed results retain their original expiry and bytes. Unconfirmed child
+exit still prevents deletion.
+
 As of 2026-12-26, the dependency audit still reports Pillow 13.0.0's
 [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9),
 with no fixed release published on PyPI. The advisory requires specific ImageMath

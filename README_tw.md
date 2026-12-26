@@ -117,7 +117,7 @@ SSE 的 `status` 事件包含 job JSON；狀態未變時送出 keepalive 註解�
 
 SQLite 只保存必要 metadata，PDF 放在 `output/<job_id>.pdf`。完成結果預設保留24小時，重啟後仍可用原 ID 查詢與下載；重啟、重新下載及修改 retention 都不延長既有 expiry。
 
-正常處理結束後會移除 CSV、batch PDF 與暫存檔。強制停止留下的檔案，若仍存在，會在工作到期時清除，不會用來自動續跑。
+正常處理及實際操作結束後會移除 CSV、batch PDF 與暫存檔。暫存刪除失敗只增加 `cleanup_failures`，依 `CLEANUP_INTERVAL` 背景重試，不改變工作結果或原到期時間；每週期最多重試 `CLEANUP_BATCH_SIZE` 個暫存清理項目，與到期批次分開計算，失敗項目輪替，避免卡住其他重試。workspace 刪除成功就移除其容量記帳，即使 `.part` 仍需重試。啟動完成未完成工作的復原後，會發現索引內終態工作的殘留 workspace／`.part` 並清理，不拿來自動續跑；未入索引的檔案維持不動。
 
 已發布 final 但來不及記 done 的工作，啟動時會依 publication intent 驗證並修復。其他未完成工作標記 failed/interrupted，不自動續跑、不保存完整 payload，也不保證重送去重。
 

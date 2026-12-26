@@ -12,7 +12,6 @@ from app.services.job_store import JobStore
 from app.services.pdf_merger import PdfMerger
 from app.services.resource_scheduler import ResourceScheduler
 from app.services.template_service import TemplateService
-from app.utils.files import remove_workspace
 from app.utils.glabels_renderer import GlabelsRenderer
 from app.utils.tasks import io
 
@@ -95,16 +94,10 @@ class JobPipeline:
                 self.workspace_bytes[job_id] = await io(self.check_space, workspace)
                 await asyncio.sleep(0.25)
 
-        try:
-            async with asyncio.TaskGroup() as group:
-                watchdog = group.create_task(monitor(), name=f"job:{job_id}:workspace")
-                await self._body(job_id, req, workspace, staging)
-                watchdog.cancel()
-        finally:
-            if self.scheduler.healthy and self.renderer.healthy and self.merger.healthy:
-                await io(remove_workspace, self.cfg.TEMP_DIR, job_id)
-                await io(staging.unlink, missing_ok=True)
-                self.workspace_bytes.pop(job_id, None)
+        async with asyncio.TaskGroup() as group:
+            watchdog = group.create_task(monitor(), name=f"job:{job_id}:workspace")
+            await self._body(job_id, req, workspace, staging)
+            watchdog.cancel()
 
     async def _body(
         self, job_id: str, req: LabelRequest, workspace: Path, staging: Path
