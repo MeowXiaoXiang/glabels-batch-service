@@ -1,6 +1,7 @@
 import asyncio
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -38,7 +39,9 @@ async def test_verify_binds_relative_executable_before_template_cwd(
         await renderer.run_batch(
             output_pdf=tmp_path / "out.pdf", template_path=template, csv_path=data
         )
-    assert observed[0][0][0] == str(executable.resolve())
+    invoked = Path(observed[0][0][0])
+    assert invoked.is_absolute()
+    assert invoked.samefile(executable)
     assert observed[0][1]["cwd"] == templates.resolve()
 
 
