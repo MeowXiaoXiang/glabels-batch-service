@@ -50,6 +50,8 @@ API 沒有內建身分驗證，請部署在可信任的網路，或由前方 gat
 
 設定 `GLABELS_EXECUTABLE` 為執行檔名稱或路徑，重啟即可套用。預設 `glabels-3-batch`，Qt 可用 `glabels-batch-qt` 或相容 wrapper。服務用獨立 argv 傳遞 `-o`、`-i`、`--copies=1` 與 template，不執行 shell command 字串。
 
+執行檔名稱及相對路徑會在啟動時，以服務工作目錄為基準解析並保存為絕對路徑；後續切換至模板目錄執行時，仍使用同一個執行檔。
+
 請先準備對應的 renderer、runtime、字型與平台環境。更換路徑不會安裝 Qt；無顯示器的 Qt 部署可提供適用的 `QT_QPA_PLATFORM=offscreen` 或 wrapper。wrapper 要正確傳參數、退出碼與信號並管理子程序。預設 production image 保留 GTK，`qt-test` target 另行建置固定 Qt 上游版本供驗證。
 
 模板內容完全由 renderer 理解，服務不解析／轉換 XML、不推測欄位、不提供 sidecar metadata。模板提供者負責選用相容格式及正確的 CSV 欄位設定。
@@ -111,13 +113,13 @@ SSE 的 `status` 事件包含 job JSON；狀態未變時送出 keepalive 註解�
 
 請求欄位：`copies` 預設 1、`copy_order` 為 `sets`／`per_record`、`labels_per_page` 為正整數或 null。狀態與 SSE 會保存排列／分頁宣告供重啟後查詢。SQLite schema v1 已包含排列與分頁欄位；遇到不支援的結構版本會在啟動時拒絕開啟。
 
-資料只接受 scalar；CSV 依全 job 欄位首次出現順序產生一致 header，UTF-8 編碼、標準 quoting，null／缺值為空字串，boolean 為 true／false。巢狀物件、NUL、非有限數字會被拒絕。
+資料只接受 scalar；CSV 依全 job 欄位首次出現順序產生一致 header，UTF-8 編碼、標準 quoting，null／缺值為空字串，boolean 為 true／false。巢狀物件、NUL、非有限數字及未配對的 Unicode 代理字元回 HTTP 422，包含 `1e400` 這類數值溢位。模板名稱、欄名及字串值都必須可編碼為 UTF-8。驗證錯誤保留 `detail` 陣列；錯誤輸入中回顯的非有限值以字串 `nan`／`inf`／`-inf` 表示，未配對代理字元則顯示為跳脫文字，讓解碼後的錯誤字串也能正常編碼為 UTF-8。
 
 ## 保存與重啟
 
 SQLite 只保存必要 metadata，PDF 放在 `output/<job_id>.pdf`。完成結果預設保留24小時，重啟後仍可用原 ID 查詢與下載；重啟、重新下載及修改 retention 都不延長既有 expiry。
 
-正常處理結束後會移除 CSV、batch PDF 與暫存檔。強制停止留下的檔案，若仍存在，會在工作到期時清除，不會用來自動續跑。
+正常處理及實際操作結束後會移除 CSV、batch PDF 與暫存檔。暫存刪除失敗只增加 `cleanup_failures`，依 `CLEANUP_INTERVAL` 背景重試，不改變工作結果或原到期時間；每週期最多重試 `CLEANUP_BATCH_SIZE` 個暫存清理項目，與到期批次分開計算，失敗項目輪替，避免卡住其他重試。workspace 刪除成功就移除其容量記帳，即使 `.part` 仍需重試。啟動完成未完成工作的復原後，會發現索引內終態工作的殘留 workspace／`.part` 並清理，不拿來自動續跑；未入索引的檔案維持不動。
 
 已發布 final 但來不及記 done 的工作，啟動時會依 publication intent 驗證並修復。其他未完成工作標記 failed/interrupted，不自動續跑、不保存完整 payload，也不保證重送去重。
 
@@ -149,7 +151,7 @@ SIGTERM 先停止接單並等待已接受的工作完成，超過期限再停止
 
 使用 [tests/README.md](tests/README.md) 的品質檢查與 GTK／Qt container tests。正式 image 不放 research、tests、Qt 編譯工具或 qpdf CLI；服務程式不解析模板內容。
 
-CI 同時稽核 runtime 與開發依賴。workflow 合入預設分支後，每週另在 Ubuntu／Windows 跑輕量安全稽核，不重建 renderer 映像；平常 push／PR 與手動執行保留完整檢查。OS 原生函式庫與工具內嵌的憑證庫仍需另外追蹤上游公告。
+CI 在 Ubuntu／Windows 同時稽核 runtime 與開發依賴。符合 workflow 條件的 push／PR 與手動執行會跑完整檢查，不設固定稽核排程；沒有程式變更時，可在維護時手動執行以檢查依賴。OS 原生函式庫與工具內嵌的憑證庫仍需另外追蹤上游公告。
 
 v3 直接更新 API 與設定：移除 running、模板解析欄位、MAX_PARALLEL、KEEP_CSV，請對照新的 `.env.example`。不維護舊版相容層。
 
@@ -157,4 +159,6 @@ v3 直接更新 API 與設定：移除 running、模板解析欄位、MAX_PARALL
 
 `LOG_LEVEL` 是應用程式日誌的最低門檻。Console 直接使用此等級；`system.log` 取它與 INFO 較嚴格者，`error.log` 取它與 ERROR 較嚴格者。因此 DEBUG 只進 console；設為 ERROR 後，應用程式的所有日誌輸出都排除 INFO。`LOG_FORMAT=text`／`json` 同時套用至 console 與檔案；目錄或檔案建立失敗時，console 仍維持指定等級與格式。每個檔案 sink 在 5 MB 輪替，保留 10 份輪替檔案。Uvicorn 自己的伺服器日誌使用另一套 logging 設定。
 
-`/docs` 提供請求範例、欄位語意、PDF／SSE 格式及錯誤回應。部署限制使用目前 app 的設定，在接受任務前檢查；型別與基本資料有效性由模型另外驗證。提交限流依用戶端位址及服務 instance 分別計數，不跨部署共用。
+HTTP latency metrics 保留標準 HTTP method 名稱，其餘統一歸為 `OTHER`，避免任意 method 名稱產生無上限的監控標籤。
+
+`/docs` 提供請求範例、欄位語意、PDF／SSE 格式及錯誤回應。部署限制使用目前 app 的設定，在接受任務前檢查；型別與基本資料有效性由模型另外驗證。服務不再設定每用戶端提交頻率配額，也不回 429。`RATE_LIMIT` 已移除，舊值會被忽略，請從部署設定刪除。佇列、並行、CPU、請求／PDF 大小及磁碟限制保留，無法接受工作時仍回 503 與 `Retry-After`。

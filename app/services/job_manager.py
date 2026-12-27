@@ -3,7 +3,7 @@
 import asyncio
 import math
 import shutil
-from collections import deque
+from collections import OrderedDict, deque
 from datetime import UTC, datetime
 from typing import Any, BinaryIO, cast
 from uuid import UUID, uuid4
@@ -12,7 +12,7 @@ from loguru import logger
 
 from app.config import Settings
 from app.core.errors import ExecutionUnavailable
-from app.schema import JobError, JobProgress, JobStatusResponse, LabelRequest
+from app.schema import JobError, JobProgress, JobStatus, JobStatusResponse, LabelRequest
 from app.services.job_pipeline import JobPipeline, batch_shape
 from app.services.job_store import JobStore, now_ms
 from app.services.pdf_merger import PdfMerger
@@ -72,6 +72,7 @@ class JobManager:
         self._artifacts = asyncio.Lock()
         self._downloads: dict[str, int] = {}
         self._cleanup_cursor: tuple[int, str] = (0, "")
+        self._temporary_retries: OrderedDict[str, None] = OrderedDict()
         self._idle = asyncio.Event()
         self._idle.set()
         self._cleanup: asyncio.Task[None] | None = None
@@ -139,6 +140,7 @@ class JobManager:
             )
             for row in rows:
                 await self._recover(row, "interrupted")
+            await self._discover_temporary()
             await self.cleanup()
             self.accepting = True
             self._cleanup = asyncio.create_task(self._cleanup_loop(), name="job-expiry")
@@ -220,23 +222,49 @@ class JobManager:
         self._pump()
 
     async def _execute(self, identifier: str, request: LabelRequest) -> None:
+        outcome: JobStatus | None = None
         try:
             await self.pipeline.run(identifier, request)
-            self.completed += 1
+            outcome = await self._recover_current(identifier, "generation_failed")
         except asyncio.CancelledError:
-            await self._recover_current(identifier, "shutdown_cancelled")
+            outcome = await settle(
+                asyncio.create_task(
+                    self._recover_current(identifier, "shutdown_cancelled")
+                )
+            )
             raise
         except Exception as exc:
-            logger.opt(exception=exc).error("Job {} failed", identifier)
-            self.failed += 1
+            logger.opt(exception=exc).error(
+                "Job {} execution raised an error", identifier
+            )
             if not self._execution_healthy():
                 self._unavailable()
-            await self._recover_current(identifier, "generation_failed")
+            outcome = await settle(
+                asyncio.create_task(
+                    self._recover_current(identifier, "generation_failed")
+                )
+            )
+        finally:
+            if outcome == "done":
+                self.completed += 1
+            elif outcome == "failed":
+                self.failed += 1
+            if self._temporary_cleanup_safe():
+                await settle(
+                    asyncio.create_task(
+                        self._cleanup_temporary(identifier),
+                        name=f"job:{identifier}:cleanup",
+                    )
+                )
 
-    async def _recover_current(self, identifier: str, code: str) -> None:
+    async def _recover_current(self, identifier: str, code: str) -> JobStatus | None:
         rows = await self.store.rows("SELECT * FROM jobs WHERE job_id=?", (identifier,))
         if rows and rows[0]["status"] not in ("done", "failed"):
             await self._recover(rows[0], code)
+            rows = await self.store.rows(
+                "SELECT * FROM jobs WHERE job_id=?", (identifier,)
+            )
+        return cast(JobStatus, rows[0]["status"]) if rows else None
 
     async def _recover(self, row: dict[str, Any], code: str) -> None:
         identifier = row["job_id"]
@@ -337,7 +365,82 @@ class JobManager:
             if self._downloads[identifier] == 0:
                 del self._downloads[identifier]
 
+    def _temporary_cleanup_safe(self) -> bool:
+        return self.scheduler.healthy and self.renderer.healthy and self.merger.healthy
+
+    async def _cleanup_temporary(self, identifier: str) -> bool:
+        """Clean only temporary artifacts after owned operations have stopped."""
+        failed = False
+        try:
+            await io(remove_workspace, self.cfg.TEMP_DIR, identifier)
+        except OSError:
+            failed = True
+            logger.opt(exception=True).warning(
+                "Workspace cleanup will retry for {}", identifier
+            )
+        else:
+            self.pipeline.workspace_bytes.pop(identifier, None)
+        try:
+            await io(
+                (self.cfg.OUTPUT_DIR / f"{identifier}.part").unlink, missing_ok=True
+            )
+        except OSError:
+            failed = True
+            logger.opt(exception=True).warning(
+                "Staging cleanup will retry for {}", identifier
+            )
+        if failed:
+            self.cleanup_failures += 1
+            self._temporary_retries[identifier] = None
+        else:
+            self._temporary_retries.pop(identifier, None)
+        return not failed
+
+    async def _discover_temporary(self) -> None:
+        """Rebuild retry ownership from indexed terminal jobs, never legacy files."""
+
+        def candidates() -> set[str]:
+            identifiers = set()
+            for root, staging in (
+                (self.cfg.TEMP_DIR, False),
+                (self.cfg.OUTPUT_DIR, True),
+            ):
+                for path in root.iterdir():
+                    if staging:
+                        if path.suffix != ".part":
+                            continue
+                        identifier = path.stem
+                    else:
+                        if not path.is_dir():
+                            continue
+                        identifier = path.name
+                    try:
+                        if str(UUID(identifier)) == identifier:
+                            identifiers.add(identifier)
+                    except ValueError:
+                        continue
+            return identifiers
+
+        for identifier in sorted(await io(candidates)):
+            row = await self.store.get(identifier)
+            if row is not None and row["status"] in ("done", "failed"):
+                self._temporary_retries[identifier] = None
+
+    async def _retry_temporary(self) -> None:
+        for _ in range(min(len(self._temporary_retries), self.cfg.CLEANUP_BATCH_SIZE)):
+            identifier, _ = self._temporary_retries.popitem(last=False)
+            if identifier in self.active:
+                self._temporary_retries[identifier] = None
+                continue
+            row = await self.store.get(identifier)
+            # Expired artifacts belong to the expiry cursor below, including
+            # its download protection and delete-before-index ordering.
+            if row is not None and row["status"] in ("done", "failed"):
+                await self._cleanup_temporary(identifier)
+
     async def cleanup(self) -> None:
+        if not self._temporary_cleanup_safe():
+            return
         async with self._artifacts:
             # Advance past busy or undeletable artifacts so they cannot monopolize
             # each cleanup batch; wrap around later to retry them.
@@ -360,21 +463,20 @@ class JobManager:
                 if str(UUID(identifier)) != identifier:
                     raise RuntimeError("Invalid persisted job identifier")
                 try:
-                    for suffix in (".pdf", ".part"):
-                        await io(
-                            (self.cfg.OUTPUT_DIR / (identifier + suffix)).unlink,
-                            missing_ok=True,
-                        )
-                    workspace = self.cfg.TEMP_DIR / identifier
-                    if workspace.is_dir():
-                        await io(remove_workspace, self.cfg.TEMP_DIR, identifier)
+                    await io(
+                        (self.cfg.OUTPUT_DIR / f"{identifier}.pdf").unlink,
+                        missing_ok=True,
+                    )
                 except OSError:
                     self.cleanup_failures += 1
+                    continue
+                if not await self._cleanup_temporary(identifier):
                     continue
                 await self.store.execute(
                     "DELETE FROM jobs WHERE job_id=? AND expires_at<=?",
                     (identifier, now_ms()),
                 )
+            await self._retry_temporary()
 
     async def _cleanup_loop(self) -> None:
         while True:

@@ -62,9 +62,9 @@ CI requires at least 80% statement coverage for each full suite. Targeted test
 runs can use `--no-cov`; do not use their partial totals as full-suite coverage.
 
 CI audits the locked Linux runtime dependencies and the full dependency export
-(including dev tools) on Linux and Windows. A weekly scheduled audit checks the
-full export on both platforms without renderer builds; scheduled workflows run
-from the default branch. Manual workflow dispatch runs the complete CI pipeline.
+(including dev tools) on Linux and Windows. Configured push/PR events and manual
+workflow dispatch run the complete CI pipeline. No periodic audit is scheduled;
+use manual dispatch to check dependencies between code changes.
 CI also submits a real HTTP job, downloads its PDF and checks graceful stop. It
 recreates the container with the same state/output volumes, verifies the original
 job ID, PDF SHA-256, copy/page options and expiry, then generates another job.
@@ -79,9 +79,35 @@ isolated state/output volumes. Run the script with `--verify RECEIPT.json`, then
 without either flag to check new work. Keep the receipt outside the container;
 remove it and the test containers/volumes after verification.
 
-Quality regression tests also verify app-specific deployment limits and rate counters,
+Quality regression tests also verify app-specific deployment limits and submission admission,
 log severity floors and sink failures, OpenAPI media/error contracts, and execution
 failures that must retain resource accounting.
+HTTP regression cases reject overflowing/nonfinite numbers and unencodable
+Unicode with JSON/UTF-8-safe 422 responses, including nested invalid inputs,
+without creating jobs. Normal CJK, emoji and escaped surrogate pairs remain
+valid. Same-client submissions above the former quota have no 429; real capacity
+rejections still use 503. Metrics tests
+keep standard method labels distinct and group arbitrary methods under `OTHER`.
+
+Cleanup tests cover post-publication deletion failures, original generation
+errors, bounded/fair temporary retries, staging-only restart recovery, workspace
+accounting, indexed ownership and repeated cancellation during cleanup I/O.
+Completed results retain their original expiry and bytes. Unconfirmed child
+exit still prevents deletion. Executable tests bind names/relative paths at
+startup before changing to template cwd; POSIX executable scripts skip on Windows,
+where the argv resolution case still runs.
+
+As of 2026-12-26, the dependency audit still reports Pillow 13.0.0's
+[CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9),
+with no fixed release published on PyPI. The advisory requires specific ImageMath
+integer divide/modulo operations; the service's PDF merge/validation path does
+not invoke ImageMath; the integration fixture only generates a known RGB image.
+CI temporarily excludes only this advisory with
+`--ignore-vuln CVE-2026-137940` in both runtime and full dependency audits.
+Other findings still fail the audit. This is a scoped risk acceptance, not a
+dependency fix. Remove the exception after upgrading to a published Pillow
+13.1.0 or later and rerunning the PDF/renderer tests and unfiltered audits.
+Updating filelock removes the previously reported development dependency findings.
 
 Regression tests exercise repeated cold spawn and external worker kills,
 continuous mixed scheduler producers with cancellation, transient/persistent
@@ -94,9 +120,8 @@ consistent across Windows and renderer-container tests; plain `httpx` is not
 needed by this project.
 
 Pytest stores its cache in the ignored `temp/pytest-cache` directory.
-Pytest ignores only SlowAPI 0.1.10's `asyncio.iscoroutinefunction` deprecation
-message from `slowapi.extension`; remove that filter when SlowAPI updates its
-coroutine check. Resource and unraisable warnings remain test errors.
+Resource and unraisable warnings remain test errors. The former SlowAPI-specific
+deprecation filter has been removed with that dependency.
 
 ## Performance diagnostics
 

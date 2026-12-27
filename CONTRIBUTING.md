@@ -46,8 +46,9 @@ Qt/GTK libraries, and fonts are managed by the deployment rather than uv.
 
 CI exports temporary runtime and full dependency requirements from the lockfile
 for `pip-audit`; the full export includes development tools and is checked on
-Ubuntu and Windows. The weekly scheduled workflow runs that audit without the
-renderer builds and only becomes active on the default branch.
+Ubuntu and Windows. CI runs on configured push/PR events or manual dispatch,
+with no periodic schedule. Use manual dispatch to review dependencies between
+code changes.
 Such exports are generated integration artifacts, not another
 dependency source to commit. The lockfile records versions and artifact hashes;
 periodic dependency review is still needed for security updates. Package audits

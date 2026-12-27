@@ -12,7 +12,15 @@ Scalar = str | int | float | bool | None
 CopyOrder = Literal["sets", "per_record"]
 
 
+def validate_utf8(value: str) -> None:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("Unpaired Unicode surrogates are not supported") from exc
+
+
 def safe_template_name(name: str) -> str:
+    validate_utf8(name)
     if (
         not name.lower().endswith(".glabels")
         or any(c in name for c in ("/", "\\", ":", "\x00"))
@@ -44,7 +52,7 @@ class LabelRequest(BaseModel):
     )
     data: list[dict[str, Scalar]] = Field(
         min_length=1,
-        description="Label records containing scalar values; keys become CSV column names.",
+        description="Label records containing scalar values; keys become CSV column names. Column names and string values must be UTF-8 encodable, without unpaired Unicode surrogates.",
     )
     copies: int = Field(
         1,
@@ -69,12 +77,16 @@ class LabelRequest(BaseModel):
             raise ValueError("At least one CSV column is required")
         if any(not key or len(key) > 128 or "\x00" in key for key in keys):
             raise ValueError("Invalid CSV column name")
+        for key in keys:
+            validate_utf8(key)
         for row in self.data:
             for value in row.values():
                 if isinstance(value, float) and not math.isfinite(value):
                     raise ValueError("Nonfinite numbers are not supported")
-                if isinstance(value, str) and "\x00" in value:
-                    raise ValueError("NUL characters are not supported")
+                if isinstance(value, str):
+                    validate_utf8(value)
+                    if "\x00" in value:
+                        raise ValueError("NUL characters are not supported")
         return self
 
 

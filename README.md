@@ -85,7 +85,9 @@ GLABELS_EXECUTABLE=glabels-3-batch
 ```
 
 The same adapter passes `-o`, `-i`, `--copies=1`, and the template path as separate
-arguments. Shell command strings are not supported. A compatible wrapper must
+arguments. Executable names and relative paths resolve to an absolute path at
+startup, relative to the service working directory, before invocations switch
+to the template directory. Shell command strings are not supported. A compatible wrapper must
 forward arguments, exit codes and signals, and own its children. Install the Qt
 runtime, fonts and platform support first; changing a path does not install them.
 For a headless Qt deployment, provide a supported platform configuration such as
@@ -197,8 +199,14 @@ event with `{"code":"not_found"}` and closes the stream.
 Records contain scalar values only. CSV columns follow first appearance across
 the whole request, remain consistent across batches, and always include a header.
 Missing/null values become empty cells, booleans `true`/`false`; quoting and
-newlines use standard UTF-8 CSV. Nested values, NUL and nonfinite numbers are
-rejected. The template provider owns field mapping and layout correctness.
+newlines use standard UTF-8 CSV. Nested values, NUL, nonfinite numbers and
+unpaired Unicode surrogates are rejected with HTTP 422, including numeric
+overflow such as `1e400`. Template names, column names and string values must
+be UTF-8 encodable. Validation
+errors keep the `detail` array; nonfinite values echoed in error inputs are
+represented as strings (`nan`, `inf`, `-inf`); unpaired surrogates are shown as
+literal escape text so decoded error strings remain UTF-8 encodable.
+The template provider owns field mapping and layout correctness.
 
 Request options: `copies` defaults to 1; `copy_order` is `sets` or `per_record`;
 `labels_per_page` is a positive integer or null. Status/SSE retain these options
@@ -211,15 +219,23 @@ Schema v1 includes copy ordering and page declarations. Unsupported schema
 versions are rejected at startup.
 The main process publishes a validated file by rename, then marks the job done.
 Only final PDFs are downloadable. CSVs, batch PDFs and staging files are normally
-removed when processing ends. Files left after a forced stop are removed at job
-expiry if they still exist; they are not inputs for automatic resume.
+removed when processing ends, after actual operations stop. A temporary deletion
+failure counts as a failed cleanup attempt in `cleanup_failures` and retries on `CLEANUP_INTERVAL`, without
+changing the job result or its expiry. Each cycle processes at most
+`CLEANUP_BATCH_SIZE` temporary retries, separately from the expiry batch;
+failures rotate so they cannot block other retries. Workspace accounting is
+removed once that workspace is deleted, even if staging cleanup must retry.
+Startup reconciles unfinished jobs, then discovers indexed terminal-job
+workspaces and `.part` files for cleanup. These are never inputs for automatic
+resume. Unindexed files are left alone.
 
 Completed results remain available under their original job ID after a normal
 service/container restart, until their recorded expiry (24 hours by default).
 Restarting, downloading again or changing retention does not extend that expiry.
 Startup reconciles a published final whose completion transaction was interrupted.
-Other unfinished jobs become `failed` with `interrupted`; no automatic resume,
-retry, request deduplication or durable input-payload storage is provided.
+Other unfinished jobs become `failed` with `interrupted`; no automatic job
+resume/regeneration retry, request deduplication or durable input-payload storage
+is provided.
 
 Expired/unknown jobs return 404. An unexpired completed job with a missing final
 returns 410; unfinished downloads return 409. Cleanup coordinates open downloads,
@@ -292,11 +308,16 @@ files. If a log directory or file cannot be opened, console logging retains the
 configured level and format. Files rotate at 5 MB and retain 10 rotated files per sink.
 Uvicorn's own server logs use its separate logging configuration.
 
+HTTP latency metrics retain standard HTTP method names and group other methods
+under `OTHER`, so arbitrary client method names cannot create unbounded labels.
+
 Open `/docs` for request examples, field semantics, response formats and error
 codes. Deployment-specific limits are enforced using the active application's
 configuration before accepting a job; schema types and basic data validity are
-checked separately. Submission rate limits are per client address and per
-service instance; they are not shared across deployments.
+checked separately. There is no per-client submission frequency quota or 429
+response. `RATE_LIMIT` has been removed; an old value is ignored and should be
+deleted from deployment configuration. Capacity limits remain in effect, with
+503 and `Retry-After` when work cannot be admitted.
 
 ## Development
 
@@ -319,10 +340,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dependency updates. gLabels, Qt/GTK,
 fonts, and other OS packages are managed by the deployment, separately from uv;
 the default Docker image installs the GTK stack.
 
-CI audits both runtime and development dependencies. A lightweight weekly audit
-runs on Ubuntu and Windows after the workflow reaches the default branch; it
-does not rebuild renderer images. Normal pushes/PRs and manual runs retain the
-full checks. Native OS libraries and certificate stores bundled inside tools
+CI audits both runtime and development dependencies on Ubuntu and Windows.
+Configured push/PR events and manual runs execute the full checks; no periodic
+audit is scheduled. Use manual dispatch when reviewing dependencies between
+code changes. Native OS libraries and certificate stores bundled inside tools
 still need separate upstream review.
 
 Version 3 changes the API and environment configuration directly: `running`,

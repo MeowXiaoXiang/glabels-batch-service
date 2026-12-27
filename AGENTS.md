@@ -15,21 +15,22 @@ a push.
   parallel requirements or constraints file.
 - Run `uv sync --locked`, then `uv run --locked python -m pytest`, Ruff check and
   format checks, Mypy, Bandit, and `uv pip check`. Follow the CI workflow for the
-  exported-lock runtime/full dependency audits and container checks. The weekly
-  scheduled job checks both Windows and Linux without rebuilding renderers.
+  exported-lock runtime/full dependency audits and container checks. CI runs on
+  configured push/PR events or manual dispatch, with no periodic schedule.
 - Host renderer tests skip explicitly if a binary is unavailable. Use fresh
   `test` and `qt-test` Docker targets to exercise real GTK and Qt respectively.
 - Keep the version in `app/__init__.py` synchronized with `pyproject.toml`.
 
 ## Architecture
 
-- Each app owns its router and in-memory rate limiter. Request models validate
+- Each app owns its router; submissions have no per-client rate quota. Request models validate
   fixed data contracts; admission/batch planning uses that app's deployment
   limits. Do not bind configurable request limits to module-global settings.
 - `LOG_LEVEL` is a floor for every application log sink, including failure
   fallback; system and error files additionally retain INFO and ERROR floors.
   Logger setup receives its configuration explicitly. Uvicorn logs are separate.
-- `JobManager` owns admission and lifecycle; `job_pipeline.py` dispatches render
+- `JobManager` owns admission, lifecycle and temporary cleanup retries;
+  `job_pipeline.py` dispatches render
   and merge work through the shared weighted CPU budget.
 - Fatal coordinator faults stop admission and settle queued jobs; failed store
   writes leave rows for restart reconciliation. The non-reloading project launcher
@@ -51,7 +52,9 @@ a push.
 - States are `pending → rendering → merging → done`, or `failed`. A single batch
   can skip the merging state but still undergoes isolated PDF validation.
 - `output/<job_id>.pdf` is the only downloadable artifact. Temporary CSV/batch
-  PDFs are cleaned after actual operations stop. Keep state/output persistent.
+  PDFs are cleaned after actual operations stop. Cleanup failures do not change
+  terminal results; retry them on the cleanup interval and rebuild indexed
+  temporary residue ownership at startup. Keep state/output persistent.
 
 ## Changes and verification
 

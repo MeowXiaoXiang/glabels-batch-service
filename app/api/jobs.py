@@ -6,7 +6,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from slowapi import Limiter
 from starlette.types import Receive, Scope, Send
 
 from app.schema import (
@@ -24,7 +23,7 @@ def manager(request: Request) -> JobManager:
     return result
 
 
-def create_router(limiter: Limiter, rate_limit: str) -> APIRouter:
+def create_router() -> APIRouter:
     router = APIRouter(prefix="/labels", tags=["Labels"])
 
     @router.post(
@@ -35,13 +34,11 @@ def create_router(limiter: Limiter, rate_limit: str) -> APIRouter:
             404: {"description": "Template not found"},
             413: {"description": "Request body exceeds the deployment limit"},
             422: {"description": "Invalid request or deployment limit exceeded"},
-            429: {"description": "Submission rate limit exceeded"},
             503: {
                 "description": "Service not ready or admission/disk capacity exhausted; retry later"
             },
         },
     )
-    @limiter.limit(rate_limit)
     async def submit_labels(request: Request, req: LabelRequest) -> JobSubmitResponse:
         """Submit an asynchronous label PDF job. A 202 response acknowledges acceptance; query the returned job ID for completion."""
         try:

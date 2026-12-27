@@ -1,10 +1,12 @@
 import json
 import time
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from loguru import logger
+from prometheus_client.parser import text_string_to_metric_families
 
 from app.core.errors import ExecutionUnavailable
 from app.core.logger import setup_logger
@@ -12,6 +14,37 @@ from app.main import create_app
 from app.schema import LabelRequest
 from app.services.job_manager import JobManager
 from app.services.resource_scheduler import ResourceScheduler
+
+
+def test_metrics_bound_unknown_methods_and_keep_standard_methods(service_settings):
+    methods = [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "DELETE",
+        "CONNECT",
+        "OPTIONS",
+        "TRACE",
+        "PATCH",
+    ]
+    with TestClient(create_app(service_settings)) as client:
+        for method in methods:
+            response = client.request(method, "/health")
+            assert response.status_code == (200 if method == "GET" else 405)
+        for index in range(20):
+            assert client.request(f"X-REVIEW-{index}", "/health").status_code == 405
+        samples = (
+            sample
+            for family in text_string_to_metric_families(client.get("/metrics").text)
+            for sample in family.samples
+            if sample.name == "http_request_duration_seconds_count"
+            and sample.labels["route"] == "/health"
+        )
+        assert {sample.labels["method"]: sample.value for sample in samples} == {
+            **dict.fromkeys(methods, 1),
+            "OTHER": 20,
+        }
 
 
 @pytest.mark.parametrize(
@@ -60,28 +93,15 @@ def test_app_can_allow_values_above_global_defaults(service_settings, monkeypatc
         assert response.status_code == 202
 
 
-def test_rate_limits_and_counters_belong_to_each_app(service_settings, monkeypatch):
-    monkeypatch.setattr(JobManager, "_pump", lambda self: None)
-    service_settings.SHUTDOWN_TIMEOUT = 0.01
+def test_submission_has_no_per_client_rate_limit(service_settings, monkeypatch):
+    async def admit(self, request):
+        return str(uuid4())
+
+    monkeypatch.setattr(JobManager, "submit_job", admit)
     payload = {"template_name": "demo.glabels", "data": [{"ITEM": "A"}]}
-    apps = [
-        create_app(
-            service_settings.model_copy(
-                update={
-                    "RATE_LIMIT": value,
-                    "STATE_DIR": service_settings.STATE_DIR.with_name(f"state-{index}"),
-                }
-            )
-        )
-        for index, value in enumerate(["1/minute", "2/minute"])
-    ]
-    assert apps[0].state.limiter is not apps[1].state.limiter
-    for app, allowance in zip(apps, [1, 2], strict=True):
-        with TestClient(app) as client:
-            for _ in range(allowance):
-                assert client.post("/labels/print", json=payload).status_code == 202
-            assert client.post("/labels/print", json=payload).status_code == 429
-            assert len(client.get("/labels/jobs").json()) == allowance
+    with TestClient(create_app(service_settings)) as client:
+        for _ in range(65):
+            assert client.post("/labels/print", json=payload).status_code == 202
 
 
 @pytest.mark.parametrize("log_format", ["text", "json"])
@@ -160,9 +180,10 @@ def test_openapi_documents_media_errors_and_request_semantics(service_settings):
         op = paths[f"/labels/jobs/{{job_id}}/{suffix}"]["get"]
         assert set(op["responses"]["200"]["content"]) == {media}
         assert op["description"]
-    assert {"404", "413", "422", "429", "503"} <= paths["/labels/print"]["post"][
+    assert {"404", "413", "422", "503"} <= paths["/labels/print"]["post"][
         "responses"
     ].keys()
+    assert "429" not in paths["/labels/print"]["post"]["responses"]
     assert {"404", "409", "410"} <= paths["/labels/jobs/{job_id}/download"]["get"][
         "responses"
     ].keys()

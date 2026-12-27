@@ -14,7 +14,6 @@ dependencies = [
     "pydantic-settings==2.16.1",
     "uvicorn[standard]==0.54.0",
     "loguru==0.7.3",
-    "slowapi==0.1.10",
     "prometheus-client==0.26.0",
     "pikepdf==10.17.0",
 ]
@@ -77,8 +76,6 @@ asyncio_mode = "auto"
 filterwarnings = [
     "error::ResourceWarning",
     "error::pytest.PytestUnraisableExceptionWarning",
-    # Temporary for slowapi 0.1.10; remove after its coroutine check is updated.
-    "ignore:'asyncio[.]iscoroutinefunction' is deprecated and slated for removal in Python 3[.]16; use inspect[.]iscoroutinefunction[(][)] instead$:DeprecationWarning:slowapi[.]extension$",
 ]
 addopts = [
     "-v",
