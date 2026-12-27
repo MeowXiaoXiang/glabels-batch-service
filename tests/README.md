@@ -101,9 +101,13 @@ As of 2026-12-26, the dependency audit still reports Pillow 13.0.0's
 [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9),
 with no fixed release published on PyPI. The advisory requires specific ImageMath
 integer divide/modulo operations; the service's PDF merge/validation path does
-not invoke ImageMath. Keep the finding visible and track the upstream fix; CI
-does not suppress this advisory. Updating filelock removes the previously
-reported development dependency findings.
+not invoke ImageMath; the integration fixture only generates a known RGB image.
+CI temporarily excludes only this advisory with
+`--ignore-vuln CVE-2026-137940` in both runtime and full dependency audits.
+Other findings still fail the audit. This is a scoped risk acceptance, not a
+dependency fix. Remove the exception after upgrading to a published Pillow
+13.1.0 or later and rerunning the PDF/renderer tests and unfiltered audits.
+Updating filelock removes the previously reported development dependency findings.
 
 Regression tests exercise repeated cold spawn and external worker kills,
 continuous mixed scheduler producers with cancellation, transient/persistent
